@@ -23,6 +23,7 @@ batteries, speakers, stands, etc.).
 | `index.html` | The whole web app. Set `SCRIPT_URL` near the top of the script. Blank = demo mode (passcodes `edit` / `view`, fake data). |
 | `Code.gs` | Apps Script backend; paste into the Sheet's Apps Script editor. |
 | `SETUP.md` | Step-by-step setup, daily use, and hosting notes. |
+| `HOSTING.md` | **Where it's hosted, links, Cloud Console steps, how to update, cache workaround.** Start here if you inherit this. |
 | `CHANGELOG.md` | Version history. Bump `APP_VERSION` in `index.html` and add an entry for each change. |
 
 ## Quick start
