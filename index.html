@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLI AV Asset Tracker</title>
+<style>
+  :root { --blue:#0066b3; --blue-d:#004f8a; --red:#c8102e; --bg:#f4f6f9; --line:#d9dee6; --text:#1c2430; --muted:#6b7686; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--blue); color:#fff; padding:10px 18px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header .who { font-size:13px; opacity:.9; }
+  header button { background:transparent; border:1px solid rgba(255,255,255,.6); color:#fff; }
+  main { padding:16px 18px; max-width:1400px; margin:0 auto; }
+  button { font:inherit; padding:7px 13px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button:hover { background:#eef2f7; }
+  header button:hover { background:rgba(255,255,255,.15); }
+  button.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  button.primary:hover { background:var(--blue-d); }
+  button.danger { color:var(--red); border-color:var(--red); }
+  button:disabled { opacity:.5; cursor:default; }
+  input, select, textarea { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:#fff; width:100%; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--blue); outline-offset:-1px; }
+  .scanbar { display:flex; gap:10px; margin-bottom:12px; }
+  .scanbar input { font-size:18px; padding:11px 14px; border:2px solid var(--blue); }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .toolbar select { width:auto; min-width:150px; }
+  .toolbar .spacer { flex:1; }
+  .count { color:var(--muted); }
+  .tablewrap { background:#fff; border:1px solid var(--line); border-radius:8px; overflow:auto; max-height:calc(100vh - 250px); }
+  table { border-collapse:collapse; width:100%; }
+  th, td { padding:8px 11px; text-align:left; border-bottom:1px solid #eceff4; white-space:nowrap; max-width:280px; overflow:hidden; text-overflow:ellipsis; }
+  th { position:sticky; top:0; background:#f0f3f8; cursor:pointer; user-select:none; z-index:1; }
+  th.sorted::after { content:" \25B2"; font-size:10px; }
+  th.sorted.desc::after { content:" \25BC"; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:#eef5fc; }
+  td.tag { font-weight:600; font-family:ui-monospace,Consolas,monospace; }
+  td.empty { text-align:center; color:var(--muted); padding:30px; cursor:default; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1c2430; color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:50; max-width:90vw; }
+  .toast.show { opacity:1; }
+  .toast.err { background:var(--red); }
+  /* login */
+  #login { max-width:360px; margin:12vh auto; background:#fff; padding:26px; border-radius:10px; border:1px solid var(--line); }
+  #login h2 { margin:0 0 4px; color:var(--blue); }
+  #login p { margin:0 0 16px; color:var(--muted); }
+  label { display:block; font-size:12px; font-weight:600; color:var(--muted); margin:10px 0 3px; }
+  .check { display:flex; gap:8px; align-items:center; font-weight:400; margin-top:12px; }
+  .check input { width:auto; }
+  .err-msg { color:var(--red); min-height:18px; margin-top:8px; }
+  /* dialog */
+  dialog { border:none; border-radius:10px; padding:0; width:min(560px,94vw); box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  dialog form { padding:20px; }
+  dialog h3 { margin:0 0 6px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .grid .full { grid-column:1 / -1; }
+  .actions { display:flex; gap:10px; margin-top:18px; align-items:center; }
+  .actions .spacer { flex:1; }
+  textarea { resize:vertical; min-height:60px; }
+  .hidden { display:none !important; }
+  .ver { font-size:12px; font-weight:400; opacity:.75; margin-left:6px; }
+  .demo { background:#fff3cd; color:#664d03; padding:6px 18px; font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+
+<div id="demoBanner" class="demo hidden">DEMO MODE &mdash; data is fake and lives only in this browser tab. Passcodes: <b>edit</b> / <b>view</b>. Set SCRIPT_URL in this file to go live.</div>
+
+<!-- LOGIN -->
+<section id="login">
+  <h2>FLI AV Asset Tracker</h2>
+  <p>FIRST Long Island equipment inventory <span class="ver"></span></p>
+  <form id="loginForm">
+    <label for="lUser">Your name</label>
+    <input id="lUser" autocomplete="name" required>
+    <label for="lPass">Passcode</label>
+    <input id="lPass" type="password" autocomplete="current-password" required>
+    <label class="check"><input id="lRemember" type="checkbox"> Stay signed in on this computer</label>
+    <div class="err-msg" id="loginErr"></div>
+    <button class="primary" style="width:100%;margin-top:6px" id="loginBtn">Sign in</button>
+  </form>
+</section>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <header>
+    <h1>FLI AV Asset Tracker <span class="ver"></span></h1>
+    <span class="who" id="who"></span>
+    <button id="logoutBtn">Sign out</button>
+  </header>
+  <main>
+    <div class="scanbar">
+      <input id="scan" placeholder="Scan a barcode or type to search..." autocomplete="off" autofocus>
+      <button id="camBtn" title="Scan a barcode with the camera">&#128247; Scan</button>
+      <button class="primary editor-only" id="addBtn">+ Add Item</button>
+    </div>
+    <div class="toolbar">
+      <select id="fCat"><option value="">All categories</option></select>
+      <select id="fLoc"><option value="">All locations</option></select>
+      <span class="count" id="count"></span>
+      <span class="spacer"></span>
+      <button id="refreshBtn">Refresh</button>
+      <button id="exportBtn">Export CSV</button>
+      <button class="editor-only" id="importBtn">Import CSV</button>
+      <input type="file" id="importFile" accept=".csv,text/csv" class="hidden">
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<!-- ITEM DIALOG -->
+<dialog id="dlg">
+  <form id="itemForm" autocomplete="off">
+    <h3 id="dlgTitle">Item</h3>
+    <div class="err-msg" id="dlgErr"></div>
+    <div class="grid">
+      <div>
+        <label for="iTag">Asset Tag *</label>
+        <input id="iTag" required placeholder="FLI0001 or No Label">
+      </div>
+      <div>
+        <label for="iCat">Category</label>
+        <input id="iCat" list="catList">
+        <datalist id="catList"></datalist>
+      </div>
+      <div class="full">
+        <label for="iName">Name *</label>
+        <input id="iName" required>
+      </div>
+      <div>
+        <label for="iMake">Make</label>
+        <input id="iMake">
+      </div>
+      <div>
+        <label for="iModel">Model</label>
+        <input id="iModel">
+      </div>
+      <div>
+        <label for="iSerial">Serial Number</label>
+        <input id="iSerial">
+      </div>
+      <div>
+        <label for="iLoc">Location</label>
+        <input id="iLoc" list="locList">
+        <datalist id="locList"></datalist>
+      </div>
+      <div class="full">
+        <label for="iNotes">Notes</label>
+        <textarea id="iNotes"></textarea>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="danger editor-only" id="delBtn">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" id="cancelBtn">Close</button>
+      <button class="primary editor-only" id="saveBtn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- CAMERA DIALOG -->
+<dialog id="camDlg">
+  <div style="padding:16px">
+    <video id="camVideo" playsinline muted style="width:100%;border-radius:8px;background:#000;max-height:60vh"></video>
+    <div class="err-msg" id="camMsg" style="color:var(--text)"></div>
+    <div id="camTools" style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">
+      <label id="zoomWrap" class="hidden" style="margin:0;display:flex;gap:6px;align-items:center;flex:1">Zoom <input type="range" id="camZoom" style="padding:0;flex:1"></label>
+      <button type="button" id="camTorch">&#128294; Light</button>
+      <button type="button" id="camSwitch" class="hidden">&#128260; Camera</button>
+      <button type="button" id="camSnap" class="hidden" title="Take a full-resolution photo and read the barcode from it">&#128248; Hi-res snap</button>
+    </div>
+    <div id="focusWrap" class="hidden" style="display:flex;gap:6px;align-items:center;margin-top:8px">
+      <span>Focus</span> <input type="range" id="camFocus" style="padding:0;flex:1"> <button type="button" id="camFocusAuto">Auto</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-top:6px" id="camInfo"></div>
+    <div class="actions"><span class="spacer"></span><button type="button" id="camClose">Cancel</button></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============ VERSION ============
+// Bump this on every change so you can tell which copy loaded.
+const APP_VERSION = "v1.5 (2026-10-23)";
+document.querySelectorAll(".ver").forEach(el => el.textContent = APP_VERSION);
+
+// ============ CONFIG ============
+// Paste your Apps Script web app URL here (ends in /exec). Leave blank for demo mode.
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxev4B4zu-HPxJvVI0wwJ9iC6LLc-WjXeFqI8frZNp9vzkR3gWmErWbavAwBLEHDVlwIQ/exec";
+
+const DEFAULT_CATEGORIES = ["Case", "Camera", "Laptop", "Speaker", "Stand", "TV/Monitor", "Misc. AV"];
+const DEFAULT_LOCATIONS = ["Coffin", "Laptop tote", "Loose in trailer", "Marshall case", "OBSBOT case", "Closing kit"];
+const COLUMNS = [
+  { key:"tag",      label:"Asset Tag", cls:"tag" },
+  { key:"name",     label:"Name" },
+  { key:"category", label:"Category" },
+  { key:"make",     label:"Make" },
+  { key:"model",    label:"Model" },
+  { key:"serial",   label:"Serial Number" },
+  { key:"location", label:"Location" },
+  { key:"notes",    label:"Notes" }
+];
+const NO_LABEL = "No Label";
+const TAG_PATTERN = /^FLI\d+$/i;   // what a scanned tag looks like
+
+// ============ STATE ============
+let items = [];
+let role = "";
+let auth = null;                       // { user, passcode }
+let sortKey = "tag", sortDesc = false;
+let editingId = null;                  // null => adding
+const $ = id => document.getElementById(id);
+
+// ============ API ============
+async function api(action, data) {
+  if (!SCRIPT_URL) return demoApi(action, data || {});
+  // text/plain keeps this a "simple" request so the browser skips the CORS preflight
+  const res = await fetch(SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(Object.assign({ action, passcode: auth.passcode, user: auth.user }, data || {}))
+  });
+  const out = await res.json();
+  if (!out.ok) {
+    const e = new Error(out.error === "auth" ? "Incorrect passcode." : out.error);
+    e.auth = out.error === "auth";
+    throw e;
+  }
+  return out;
+}
+
+// ---- demo backend (only used when SCRIPT_URL is blank) ----
+let demoItems = [
+  ["FLI0001","Main stage camera","Camera","Sony","FX3","SN-48211","Coffin","Includes strap"],
+  ["FLI0002","Main stage camera battery","Camera","Sony","NP-FZ100","","Coffin",""],
+  ["FLI0003","Livestream laptop","Laptop","Dell","Latitude 5440","7XK2931","Marshall case",""],
+  ["FLI0004","Left PA speaker","Speaker","QSC","K12.2","Q-99120","Marshall case",""],
+  ["FLI0005","Speaker stand","Stand","On-Stage","SS7761B","","Marshall case",""],
+  ["FLI0006","Pit display","TV/Monitor","LG","55UR340C","LG-33210","Loose in trailer",""],
+  ["No Label","HDMI switcher","Misc. AV","Blackmagic","ATEM Mini","","Coffin","No tag yet"]
+].map((r, i) => ({ id:"d"+i, tag:r[0], name:r[1], category:r[2], make:r[3], model:r[4], serial:r[5], location:r[6], notes:r[7], updated:"" }));
+function demoApi(action, d) {
+  return new Promise((resolve, reject) => setTimeout(() => {
+    const r = demoRole(auth.passcode);
+    if (!r) return reject(Object.assign(new Error("Incorrect passcode."), { auth:true }));
+    const ok = extra => resolve(Object.assign({ ok:true, role:r, items:JSON.parse(JSON.stringify(demoItems)) }, extra));
+    if (action === "list") return ok();
+    if (r !== "editor") return reject(new Error("This passcode is view-only."));
+    const dupe = (tag, id) => tag !== NO_LABEL && demoItems.some(x => x.tag === tag && x.id !== id);
+    const norm = t => { t = String(t||"").trim(); return t.toLowerCase() === NO_LABEL.toLowerCase() ? NO_LABEL : t.toUpperCase(); };
+    if (action === "add") {
+      const it = Object.assign({}, d.item, { tag:norm(d.item.tag), id:"d"+Date.now() });
+      if (dupe(it.tag)) return reject(new Error("Asset Tag " + it.tag + " already exists."));
+      demoItems.push(it); return ok();
+    }
+    if (action === "update") {
+      const it = Object.assign({}, d.item, { tag:norm(d.item.tag) });
+      if (dupe(it.tag, it.id)) return reject(new Error("Asset Tag " + it.tag + " already exists."));
+      demoItems = demoItems.map(x => x.id === it.id ? it : x); return ok();
+    }
+    if (action === "delete") { demoItems = demoItems.filter(x => x.id !== d.id); return ok(); }
+    if (action === "import") {
+      let added = 0; const skipped = [];
+      d.items.forEach(raw => {
+        const it = Object.assign({ id:"d"+Date.now()+Math.random() }, raw, { tag:norm(raw.tag) || NO_LABEL });
+        if (!it.name) return skipped.push({ tag:it.tag, reason:"missing name" });
+        if (dupe(it.tag)) return skipped.push({ tag:it.tag, reason:"duplicate tag" });
+        demoItems.push(it); added++;
+      });
+      return ok({ added, skipped });
+    }
+    reject(new Error("Unknown action"));
+  }, 150));
+}
+function demoRole(p) { return p === "edit" ? "editor" : p === "view" ? "viewer" : null; }
+
+// ============ UTIL ============
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+function normTag(t) { t = String(t || "").trim(); return t.toLowerCase() === NO_LABEL.toLowerCase() ? NO_LABEL : t.toUpperCase(); }
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $("toast"); t.textContent = msg; t.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "toast", isErr ? 5000 : 2200);
+}
+function isEditor() { return role === "editor"; }
+
+// ============ LOGIN ============
+function saveAuth(remember) {
+  try {
+    const s = JSON.stringify(auth);
+    localStorage.removeItem("fliAuth"); sessionStorage.removeItem("fliAuth");
+    (remember ? localStorage : sessionStorage).setItem("fliAuth", s);
+  } catch (e) { /* storage unavailable: just won't remember the login */ }
+}
+function loadAuth() {
+  try { return JSON.parse(sessionStorage.getItem("fliAuth") || localStorage.getItem("fliAuth")); } catch (e) { return null; }
+}
+async function signIn(a, remember, fromForm) {
+  auth = a;
+  $("loginBtn").disabled = true; $("loginErr").textContent = "";
+  try {
+    const out = await api("list");
+    role = out.role; items = out.items;
+    saveAuth(remember);
+    $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+    $("who").textContent = auth.user + " (" + (isEditor() ? "editor" : "view-only") + ")";
+    document.querySelectorAll(".editor-only").forEach(el => el.classList.toggle("hidden", !isEditor()));
+    refreshFilters(); render(); $("scan").focus();
+  } catch (e) {
+    auth = null;
+    if (fromForm || !e.auth) $("loginErr").textContent = e.auth ? "Incorrect passcode." : "Could not connect: " + e.message;
+    if (e.auth) { localStorage.removeItem("fliAuth"); sessionStorage.removeItem("fliAuth"); }
+  } finally { $("loginBtn").disabled = false; }
+}
+$("loginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  signIn({ user:$("lUser").value.trim(), passcode:$("lPass").value }, $("lRemember").checked, true);
+});
+$("logoutBtn").addEventListener("click", () => {
+  localStorage.removeItem("fliAuth"); sessionStorage.removeItem("fliAuth"); location.reload();
+});
+
+// ============ TABLE ============
+function buildHead() {
+  $("thead").innerHTML = COLUMNS.map(c =>
+    `<th data-k="${c.key}" class="${sortKey === c.key ? "sorted" + (sortDesc ? " desc" : "") : ""}">${c.label}</th>`).join("");
+}
+$("thead").addEventListener("click", e => {
+  const k = e.target.dataset && e.target.dataset.k; if (!k) return;
+  if (sortKey === k) sortDesc = !sortDesc; else { sortKey = k; sortDesc = false; }
+  render();
+});
+function visibleItems() {
+  const q = $("scan").value.trim().toLowerCase();
+  const cat = $("fCat").value, loc = $("fLoc").value;
+  const list = items.filter(it =>
+    (!cat || it.category === cat) && (!loc || it.location === loc) &&
+    (!q || COLUMNS.some(c => String(it[c.key] || "").toLowerCase().includes(q))));
+  const dir = sortDesc ? -1 : 1;
+  list.sort((a, b) => dir * String(a[sortKey] || "").localeCompare(String(b[sortKey] || ""), undefined, { numeric:true, sensitivity:"base" }));
+  return list;
+}
+function render() {
+  buildHead();
+  const list = visibleItems();
+  $("count").textContent = list.length === items.length ? items.length + " items" : list.length + " of " + items.length + " items";
+  $("tbody").innerHTML = list.length
+    ? list.map(it => `<tr data-id="${esc(it.id)}">` +
+        COLUMNS.map(c => `<td class="${c.cls || ""}" title="${esc(it[c.key])}">${esc(it[c.key])}</td>`).join("") + "</tr>").join("")
+    : `<tr><td class="empty" colspan="${COLUMNS.length}">${items.length ? "No items match." : "No items yet. Scan a tag or click Add Item."}</td></tr>`;
+}
+function uniqueSorted(key, extra) {
+  const set = new Set(extra || []);
+  items.forEach(it => { if (it[key]) set.add(it[key]); });
+  return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity:"base" }));
+}
+function fillSelect(sel, values, allLabel) {
+  const cur = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + values.map(v => `<option>${esc(v)}</option>`).join("");
+  sel.value = values.includes(cur) ? cur : "";
+}
+function refreshFilters() {
+  const cats = uniqueSorted("category", DEFAULT_CATEGORIES);
+  fillSelect($("fCat"), uniqueSorted("category"), "All categories");
+  fillSelect($("fLoc"), uniqueSorted("location", DEFAULT_LOCATIONS), "All locations");
+  $("catList").innerHTML = cats.map(v => `<option value="${esc(v)}">`).join("");
+  $("locList").innerHTML = uniqueSorted("location", DEFAULT_LOCATIONS).map(v => `<option value="${esc(v)}">`).join("");
+}
+function applyItems(newItems) { items = newItems; refreshFilters(); render(); }
+
+$("fCat").addEventListener("change", render);
+$("fLoc").addEventListener("change", render);
+$("tbody").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+  openDialog(items.find(it => it.id === tr.dataset.id));
+});
+$("refreshBtn").addEventListener("click", async () => {
+  try { applyItems((await api("list")).items); toast("Refreshed"); } catch (e) { toast(e.message, true); }
+});
+
+// ============ SCAN / SEARCH ============
+$("scan").addEventListener("input", render);
+$("scan").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  handleScan($("scan").value.trim());
+});
+function handleScan(v) {
+  if (!v) return;
+  const hit = items.filter(it => normTag(it.tag) === normTag(v) && it.tag !== NO_LABEL);
+  if (hit.length) return openDialog(hit[0]);
+  if (TAG_PATTERN.test(v)) {
+    if (isEditor()) { toast(normTag(v) + " is not in the database yet - add it."); return openDialog(null, normTag(v)); }
+    return toast(normTag(v) + " is not in the database.", true);
+  }
+  // otherwise it's a plain search; if exactly one match, open it
+  const list = visibleItems(); if (list.length === 1) openDialog(list[0]);
+}
+function resetScan() { $("scan").value = ""; render(); $("scan").focus(); }
+
+// ============ CAMERA SCANNING ============
+const ZXING_URL = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
+const CAM_FORMATS = ["code_128", "qr_code", "ean_13", "ean_8", "upc_a", "upc_e"];   // Code 128 = your FLI tags; the rest help search by other codes
+let camStream = null, camTimer = null, zxReader = null, camDone = false, camDevices = [], camIdx = -1, camTrack = null, camCaps = {}, camDetector = null;
+function loadZxing() {
+  if (window.ZXing) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = ZXING_URL; s.onload = resolve; s.onerror = () => reject(new Error("could not load the scanner library (offline?)"));
+    document.head.appendChild(s);
+  });
+}
+function zxHints() {
+  const Z = ZXing, hints = new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]);
+  hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  return hints;
+}
+async function openCamera() {
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    return toast("Camera scanning needs https. Open the page from the https:// link.", true);
+  }
+  camDone = false; camIdx = -1;
+  $("camDlg").showModal();
+  await startCamera();
+}
+async function startCamera(deviceId) {
+  stopCamera();
+  $("camMsg").textContent = "Starting camera...";
+  $("camInfo").textContent = "";
+  ["zoomWrap", "camSwitch", "camSnap", "focusWrap"].forEach(id => $(id).classList.add("hidden"));
+  try {
+    const video = $("camVideo");
+    // Ask for a high-resolution stream: thin Code 128 bars need far more than the default 640x480.
+    const base = { width:{ ideal:3840 }, height:{ ideal:2160 } };
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: deviceId ? Object.assign({ deviceId:{ exact:deviceId } }, base) : Object.assign({ facingMode:{ ideal:"environment" } }, base),
+      audio: false
+    });
+    camTrack = camStream.getVideoTracks()[0];
+    video.srcObject = camStream; await video.play();
+    await tuneCamera();
+
+    let wanted = [];
+    if ("BarcodeDetector" in window) {
+      const f = await BarcodeDetector.getSupportedFormats();
+      wanted = CAM_FORMATS.filter(x => f.includes(x));
+    }
+    let engine;
+    if (wanted.includes("code_128")) {
+      engine = "built-in reader";
+      const det = camDetector = new BarcodeDetector({ formats:wanted });
+      camTimer = setInterval(async () => {
+        try { const codes = await det.detect(video); if (codes.length) onCamCode(codes[0].rawValue); } catch (e) {}
+      }, 150);
+    } else {
+      engine = "ZXing reader";
+      await loadZxing();
+      zxReader = new ZXing.BrowserMultiFormatReader(zxHints(), 250);
+      zxReader.decodeFromStream(camStream, video, result => { if (result) onCamCode(result.getText()); });
+    }
+    const st = camTrack.getSettings ? camTrack.getSettings() : {};
+    $("camMsg").textContent = "Point the camera at a barcode. Tap the picture to refocus.";
+    $("camInfo").textContent = engine + " | " + (st.width || "?") + "x" + (st.height || "?") +
+      " | focus: " + (camCaps.focusMode ? camCaps.focusMode.join("/") : "not controllable");
+    if (typeof ImageCapture !== "undefined") $("camSnap").classList.remove("hidden");
+    // Cameras list: only meaningful after permission is granted
+    if (!camDevices.length) camDevices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    if (camDevices.length > 1) $("camSwitch").classList.remove("hidden");
+  } catch (e) {
+    $("camMsg").textContent = (e && e.name === "NotAllowedError")
+      ? "Camera permission was denied. Allow camera access for this site in your browser settings, then try again."
+      : "Could not start the camera: " + (e && e.message || e);
+  }
+}
+async function tuneCamera() {
+  camCaps = camTrack.getCapabilities ? camTrack.getCapabilities() : {};
+  if (camCaps.focusMode && camCaps.focusMode.includes("continuous")) {
+    try { await camTrack.applyConstraints({ advanced:[{ focusMode:"continuous" }] }); } catch (e) {}
+  }
+  if (camCaps.zoom) {
+    const z = $("camZoom");
+    z.min = camCaps.zoom.min; z.max = camCaps.zoom.max; z.step = camCaps.zoom.step || 0.1; z.value = camCaps.zoom.min;
+    $("zoomWrap").classList.remove("hidden");
+  }
+  if (camCaps.focusDistance && camCaps.focusMode && camCaps.focusMode.includes("manual")) {
+    const f = $("camFocus");
+    f.min = camCaps.focusDistance.min; f.max = camCaps.focusDistance.max; f.step = camCaps.focusDistance.step || 0.01;
+    f.value = camCaps.focusDistance.min;
+    $("focusWrap").classList.remove("hidden");
+  }
+}
+$("camZoom").addEventListener("input", e => {
+  if (camTrack) camTrack.applyConstraints({ advanced:[{ zoom:Number(e.target.value) }] }).catch(() => {});
+});
+let torchOn = false;
+$("camTorch").addEventListener("click", async () => {
+  if (!camTrack || !camCaps.torch) {
+    return toast("This phone/browser doesn't let web pages control the flashlight (iPhone Safari never does).", true);
+  }
+  try {
+    await camTrack.applyConstraints({ advanced:[{ torch:!torchOn }] });
+    torchOn = !torchOn;
+    $("camTorch").style.background = torchOn ? "#ffe08a" : "";
+  } catch (e) { toast("Could not switch the light: " + e.message, true); }
+});
+// Manual focus (only on phones that expose focusDistance)
+$("camFocus").addEventListener("input", e => {
+  if (camTrack) camTrack.applyConstraints({ advanced:[{ focusMode:"manual", focusDistance:Number(e.target.value) }] }).catch(() => {});
+});
+$("camFocusAuto").addEventListener("click", () => {
+  if (camTrack) camTrack.applyConstraints({ advanced:[{ focusMode:"continuous" }] }).catch(() => {});
+});
+// Hi-res snap: a still photo has far more pixels than a video frame, which helps with small tags.
+$("camSnap").addEventListener("click", async () => {
+  if (!camTrack) return;
+  $("camMsg").textContent = "Taking hi-res photo...";
+  try {
+    const blob = await new ImageCapture(camTrack).takePhoto();
+    let code = null;
+    if (camDetector) {
+      const codes = await camDetector.detect(await createImageBitmap(blob));
+      if (codes.length) code = codes[0].rawValue;
+    } else {
+      await loadZxing();
+      const url = URL.createObjectURL(blob);
+      try { code = (await new ZXing.BrowserMultiFormatReader(zxHints()).decodeFromImageUrl(url)).getText(); }
+      catch (e) { /* not found */ }
+      finally { URL.revokeObjectURL(url); }
+    }
+    if (code) onCamCode(code);
+    else $("camMsg").textContent = "No barcode found in that photo. Adjust distance/zoom and try again.";
+  } catch (e) { $("camMsg").textContent = "Hi-res snap failed: " + (e && e.message || e); }
+});
+$("camSwitch").addEventListener("click", () => {
+  camIdx = (camIdx + 1) % camDevices.length;
+  torchOn = false;
+  startCamera(camDevices[camIdx].deviceId);
+});
+// Tap the picture: trigger a one-shot autofocus, then go back to continuous.
+$("camVideo").addEventListener("click", async () => {
+  if (!camTrack) return;
+  if (!camCaps.focusMode || !camCaps.focusMode.includes("single-shot")) { toast("Tap-to-focus isn't supported by this phone/browser.", true); return; }
+  try {
+    await camTrack.applyConstraints({ advanced:[{ focusMode:"single-shot" }] });
+    if (camCaps.focusMode.includes("continuous")) setTimeout(() => camTrack && camTrack.applyConstraints({ advanced:[{ focusMode:"continuous" }] }).catch(() => {}), 1500);
+  } catch (e) {}
+});
+function stopCamera() {
+  clearInterval(camTimer); camTimer = null;
+  if (zxReader) { try { zxReader.reset(); } catch (e) {} zxReader = null; }
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  camTrack = null;
+  $("camVideo").srcObject = null;
+}
+function onCamCode(v) {
+  if (camDone) return;
+  camDone = true;
+  if (navigator.vibrate) navigator.vibrate(80);
+  $("camDlg").close();            // close event stops the camera
+  $("scan").value = v; render();
+  handleScan(v.trim());
+}
+$("camBtn").addEventListener("click", openCamera);
+$("camClose").addEventListener("click", () => $("camDlg").close());
+$("camDlg").addEventListener("close", stopCamera);
+
+// ============ ITEM DIALOG ============
+const FIELD_INPUTS = { tag:"iTag", category:"iCat", name:"iName", make:"iMake", model:"iModel", serial:"iSerial", location:"iLoc", notes:"iNotes" };
+function openDialog(item, presetTag) {
+  editingId = item ? item.id : null;
+  $("dlgTitle").textContent = item ? (isEditor() ? "Edit item" : "Item details") : "Add item";
+  $("dlgErr").textContent = "";
+  Object.keys(FIELD_INPUTS).forEach(k => {
+    const el = $(FIELD_INPUTS[k]);
+    el.value = item ? item[k] || "" : (k === "tag" ? presetTag || "" : "");
+    el.disabled = !isEditor();
+  });
+  $("delBtn").classList.toggle("hidden", !item || !isEditor());
+  $("saveBtn").disabled = false;
+  $("dlg").showModal();
+  if (isEditor()) $(presetTag ? "iName" : item ? "iName" : "iTag").focus();
+}
+function readForm() {
+  const it = {};
+  Object.keys(FIELD_INPUTS).forEach(k => it[k] = $(FIELD_INPUTS[k]).value.trim());
+  it.tag = normTag(it.tag);
+  if (editingId) it.id = editingId;
+  return it;
+}
+// A USB scanner "types" Enter after the code - don't let that submit the form from the tag box.
+$("iTag").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); $("iTag").value = normTag($("iTag").value); $("iName").focus(); }
+});
+$("itemForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!isEditor()) return;
+  const it = readForm();
+  if (!it.tag) { $("dlgErr").textContent = 'Asset Tag is required (use "No Label" if untagged).'; return; }
+  if (!it.name) { $("dlgErr").textContent = "Name is required."; return; }
+  $("saveBtn").disabled = true; $("dlgErr").textContent = "";
+  try {
+    const out = await api(editingId ? "update" : "add", { item: it });
+    applyItems(out.items);
+    $("dlg").close(); toast("Saved " + it.tag); resetScan();
+  } catch (err) {
+    $("dlgErr").textContent = err.message; $("saveBtn").disabled = false;
+  }
+});
+$("delBtn").addEventListener("click", async () => {
+  const it = items.find(x => x.id === editingId); if (!it) return;
+  if (!confirm("Delete " + it.tag + " - " + it.name + "?\nThis cannot be undone (it will be noted in the Log tab).")) return;
+  try {
+    applyItems((await api("delete", { id: editingId })).items);
+    $("dlg").close(); toast("Deleted " + it.tag); resetScan();
+  } catch (err) { $("dlgErr").textContent = err.message; }
+});
+$("cancelBtn").addEventListener("click", () => $("dlg").close());
+$("dlg").addEventListener("close", resetScan);
+$("addBtn").addEventListener("click", () => openDialog(null));
+
+// ============ CSV ============
+function csvEscape(v) { v = String(v == null ? "" : v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+$("exportBtn").addEventListener("click", () => {
+  const rows = [COLUMNS.map(c => c.label)].concat(visibleItems().map(it => COLUMNS.map(c => it[c.key])));
+  const csv = "﻿" + rows.map(r => r.map(csvEscape).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv" }));
+  a.download = "FLI-AV-assets-" + new Date().toISOString().slice(0, 10) + ".csv";
+  a.click(); URL.revokeObjectURL(a.href);
+});
+function parseCsv(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+    else cur += c;
+  }
+  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ""));
+}
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  const rows = parseCsv(await file.text());
+  if (rows.length < 2) return toast("That file has no data rows.", true);
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const idx = {};
+  COLUMNS.forEach(c => { idx[c.key] = head.indexOf(c.label.toLowerCase()); });
+  if (idx.tag < 0 || idx.name < 0) return toast('CSV needs at least "Asset Tag" and "Name" columns.', true);
+  const incoming = rows.slice(1).map(r => {
+    const it = {}; COLUMNS.forEach(c => it[c.key] = idx[c.key] >= 0 ? (r[idx[c.key]] || "").trim() : ""); return it;
+  });
+  if (!confirm("Import " + incoming.length + " rows from " + file.name + "?\nRows with a tag already in the database are skipped.")) return;
+  try {
+    const out = await api("import", { items: incoming });
+    applyItems(out.items);
+    let msg = "Imported " + out.added + " item(s).";
+    if (out.skipped.length) msg += " Skipped " + out.skipped.length + ": " + out.skipped.slice(0, 5).map(s => s.tag + " (" + s.reason + ")").join(", ") + (out.skipped.length > 5 ? "..." : "");
+    toast(msg, out.skipped.length > 0);
+  } catch (err) { toast(err.message, true); }
+});
+
+// ============ START ============
+if (!SCRIPT_URL) $("demoBanner").classList.remove("hidden");
+const saved = loadAuth();
+if (saved) { $("lUser").value = saved.user || ""; signIn(saved, !!localStorage.getItem("fliAuth"), false); }
+</script>
+</body>
+</html>
