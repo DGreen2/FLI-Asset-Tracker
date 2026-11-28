@@ -3,54 +3,40 @@
 ## Where everything lives
 | Piece | Location |
 |-------|----------|
-| Web page (`index.html`) | Google Cloud Storage bucket **`fliav.djgreen.org`**, project `disco-history-332105` ("My First Project") |
+| Web page (`docs/index.html`) | **GitHub Pages**, served from the `/docs` folder of the `main` branch of `DGreen2/FLI-Asset-Tracker` |
+| Public address | https://fliav.djgreen.org/ (https works, so phone camera scanning works) |
 | Database | Google Sheet "FLI AV Assets" (tabs: `Assets`, `Log`) |
-| Backend | Apps Script bound to that Sheet (**Extensions > Apps Script**), deployed as a Web app. Its `/exec` URL is `SCRIPT_URL` in `index.html` |
+| Backend | Apps Script bound to that Sheet (**Extensions > Apps Script**), deployed as a Web app. Its `/exec` URL is `SCRIPT_URL` in `docs/index.html` |
 | Passcodes | Apps Script **Project Settings > Script Properties**: `EDIT_PASSCODE`, `VIEW_PASSCODE` (not stored in this repo) |
-| Domain / DNS | `djgreen.org` at Squarespace. CNAME `fliav` -> `c.storage.googleapis.com` |
+| Domain / DNS | `djgreen.org` at Squarespace. CNAME `fliav` -> `dgreen2.github.io` |
+
+Only the `docs/` folder is published (`index.html` and the `CNAME` file). `Code.gs` and the `.md`
+files in the repo root are not part of the website. (The repo itself is public, so they're still
+visible on GitHub.)
 
 ## Links
-- Live site (desktop): http://fliav.djgreen.org/  (**http only**, see below)
-- Live site (phone / camera scanning): https://storage.googleapis.com/fliav.djgreen.org/index.html  (https required for the camera)
-- Google Cloud Console: https://console.cloud.google.com/
-- The bucket: https://console.cloud.google.com/storage/browser/fliav.djgreen.org;tab=objects?project=disco-history-332105
-- Bucket settings (permissions, website config): same page, use the **Permissions** and **Configuration** tabs, and the **⋮** menu on the bucket list row for "Edit website configuration"
+- Live site: https://fliav.djgreen.org/
+- Repo: https://github.com/DGreen2/FLI-Asset-Tracker
+- Pages settings: https://github.com/DGreen2/FLI-Asset-Tracker/settings/pages
 
-## Why http only?
-Custom domains pointed at a bucket with a CNAME can't use https (Google has no certificate for them).
-Browsers also only allow camera access on https pages, which is why phones use the
-`storage.googleapis.com` link. To get https on the custom domain later, host the same file on GitHub
-Pages or Firebase Hosting (both free). Nothing else would change; the Sheet and script stay put.
-
-## One-time bucket setup (already done; here in case it's ever rebuilt)
-1. Bucket name must exactly equal the hostname: `fliav.djgreen.org` (needs the domain verified in Google Search Console).
-2. **DNS:** in Squarespace, add a CNAME with Host `fliav` (not the full name) and value `c.storage.googleapis.com`.
-3. **Website config:** bucket list > **⋮ > Edit website configuration** > Index (main) page = `index.html`. Without this the bare domain shows an error even though the direct file link works.
-4. **Permissions:** bucket **Permissions** tab:
-   - Access control = **Uniform** (not Fine-grained).
-   - **Grant access**: principal `allUsers`, role **Storage Object Viewer**. This makes every uploaded file public automatically, so you never click "Make public" per file.
+## One-time Pages setup (already done; here in case it's ever rebuilt)
+1. `docs/CNAME` contains `fliav.djgreen.org` (keep this file, or the custom domain gets dropped on deploy).
+2. Repo **Settings > Pages**: Source = **Deploy from a branch**, Branch = `main`, Folder = **/docs**. Custom domain = `fliav.djgreen.org`.
+3. Squarespace DNS: CNAME with Host `fliav` (not the full name) and value `dgreen2.github.io`.
+4. Once the domain check passes, tick **Enforce HTTPS** in the Pages settings (the certificate can take a few minutes to an hour to appear).
+5. Free GitHub Pages requires a **public** repo. Nothing secret is stored in it.
 
 ## Updating the web page
-1. Edit `index.html`. Bump `APP_VERSION` and add a line to `CHANGELOG.md`.
-2. Upload it to the bucket, using either method:
-   - **Command line (best; sets the cache header for you).** One-time: install the Google Cloud CLI, then `gcloud auth login` and `gcloud config set project disco-history-332105`. Each update:
-     ```
-     gcloud storage cp index.html gs://fliav.djgreen.org/index.html --cache-control="no-cache, max-age=0"
-     ```
-   - **Console:** open the bucket > **Upload files** and pick `index.html` (it replaces the old one). Then click the file > **Edit metadata** > Cache-Control = `no-cache, max-age=0` > Save. (Uploading through the console resets this header every time, so redo it.)
-3. Check the version number in the page header to confirm the new copy loaded.
+1. Edit `docs/index.html`. Bump `APP_VERSION` and add a line to `CHANGELOG.md`.
+2. Commit and push to `main` (GitHub Desktop is fine). Pages rebuilds in a minute or two
+   (watch the **Actions** tab, or the Pages settings page for "Your site is live").
+3. Open https://fliav.djgreen.org/ and check the version number in the header.
 
 ### If the old version still shows (caching)
-Cloud Storage serves public files with `Cache-Control: public, max-age=3600` by default, so browsers
-and Google's servers can hold the old copy for up to an hour, even though the bucket shows the new
-modified time. To force the newest copy:
-- Add a throwaway query string that you haven't used before: `.../index.html?v=new1`, then `?v=new2`, etc. (Reusing the exact same value can return the cached copy from last time.)
-- Or hard-refresh (Ctrl+F5 / pull-to-refresh), or wait up to an hour.
-- To see what the file is currently being served with:
-  ```
-  curl -sI https://storage.googleapis.com/fliav.djgreen.org/index.html
-  ```
-  Look at the `cache-control:` line. `no-cache, max-age=0` means it's set correctly; `public, max-age=3600` means the header was reset by the upload.
+GitHub Pages sends a 10-minute cache header, so a browser can show the old copy briefly. To force
+the newest copy:
+- Hard-refresh (Ctrl+F5 / pull-to-refresh), or
+- Add a throwaway query string you haven't used before: `https://fliav.djgreen.org/?v=new1`, then `?v=new2`, etc. (Reusing the exact same value can return the cached copy from last time.)
 
 ## Updating the backend (`Code.gs`)
 1. In the Sheet: **Extensions > Apps Script**, paste the new `Code.gs`, **Save**.
@@ -58,7 +44,12 @@ modified time. To force the newest copy:
 3. Changing passcodes needs no redeploy: edit the Script Properties.
 
 ## Troubleshooting quick list
-- Custom domain won't load: use `http://` not `https://`; confirm website config main page is `index.html`; `nslookup fliav.djgreen.org` should show `c.storage.googleapis.com`.
-- New upload is a "Access denied" / XML error page: the bucket's `allUsers` Storage Object Viewer permission is missing (see one-time setup, step 4).
+- Site shows a GitHub 404: check Pages settings (branch `main`, folder `/docs`) and that `docs/index.html` exists.
+- Custom domain not working / certificate error: `nslookup fliav.djgreen.org` should point to `dgreen2.github.io`; confirm `docs/CNAME` exists; re-save the custom domain in Pages settings; wait for the certificate before ticking Enforce HTTPS.
 - Page loads but sign-in says "Could not connect": `SCRIPT_URL` is wrong, or the Apps Script web app isn't deployed with "Anyone" access.
-- Camera scan button says it needs https: use the `https://storage.googleapis.com/...` link on the phone.
+- Camera scan button says it needs https: make sure you're on `https://fliav.djgreen.org/` (not `http://`).
+
+## History: the old Google Cloud bucket
+Until 2026-11 the page was hosted from a Google Cloud Storage bucket named `fliav.djgreen.org`
+(project `disco-history-332105`), which could only serve http on the custom domain. After confirming
+the Pages site works, that bucket can be deleted (Cloud Console > Cloud Storage > Buckets).

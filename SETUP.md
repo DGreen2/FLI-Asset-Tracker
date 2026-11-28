@@ -2,10 +2,10 @@
 
 Files:
 - `Code.gs` - the backend (goes into Google Apps Script)
-- `index.html` - the web page (goes on your Google Cloud bucket)
+- `docs/index.html` - the web page (published by GitHub Pages; see HOSTING.md)
 
 ## Try it first (no setup)
-Open `index.html` in a browser. With `SCRIPT_URL` blank it runs in **demo mode** with fake data
+Open `docs/index.html` in a browser. With `SCRIPT_URL` blank it runs in **demo mode** with fake data
 (passcodes `edit` and `view`). Nothing is saved.
 
 ## Part 1 - The Google Sheet + backend
@@ -27,10 +27,10 @@ Open `index.html` in a browser. With `SCRIPT_URL` blank it runs in **demo mode**
 rejects every request without one.
 
 ## Part 2 - The web page
-1. Open `index.html` in a text editor. Near the top of the `<script>` section, set:
+1. Open `docs/index.html` in a text editor. Near the top of the `<script>` section, set:
    `const SCRIPT_URL = "https://script.google.com/macros/s/XXXX/exec";`
-2. In Google Cloud Console > **Cloud Storage > Buckets**, upload `index.html` to your bucket
-   (make it publicly readable the same way as your other HTML pages).
+2. Commit and push to GitHub. GitHub Pages publishes the `docs/` folder (see HOSTING.md for the
+   one-time Pages and DNS setup).
 3. Open the page, sign in with your name + passcode. The `Assets` and `Log` tabs are created
    in the Sheet automatically on first use.
 
@@ -52,10 +52,6 @@ rejects every request without one.
 After editing `Code.gs`: **Deploy > Manage deployments > pencil icon > Version: New version > Deploy**.
 The URL stays the same.
 
-## Moving hosting later
-`index.html` is a single static file. To move to GitHub Pages or Firebase Hosting, just upload
-the same file there. Nothing else changes (the Sheet and script stay where they are).
-
-## Later: phone camera scanning
-Not included yet. It can be added to `index.html` as a "Scan with camera" button
-(browser BarcodeDetector API or a small library) without changing the backend.
+## Phone camera scanning
+The **Scan** button next to the scan box uses the phone camera (needs https, which the Pages site
+provides). Zoom, Light and Hi-res snap controls appear where the phone supports them.

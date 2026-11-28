@@ -1,8 +1,12 @@
 # FLI AV Asset Tracker - Changelog
 
 The version shows in the page header (and on the sign-in screen). It is set by `APP_VERSION`
-near the top of the script in `index.html`. `Code.gs` (the Apps Script backend) has not changed
+near the top of the script in `docs/index.html`. `Code.gs` (the Apps Script backend) has not changed
 since v1.0; if it ever does, that will be noted here and needs a new deployment version.
+
+## Unreleased - 2026-11-28 (hosting move, no app change)
+- Moved from a Google Cloud Storage bucket to GitHub Pages (https://fliav.djgreen.org/, now with https).
+- `index.html` moved to `docs/index.html` (published folder), with `docs/CNAME`. Docs updated.
 
 ## v1.5 - 2026-10-23
 - Camera: Light (flashlight) button is always shown; if the phone/browser doesn't expose the
